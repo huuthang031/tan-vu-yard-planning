@@ -7,6 +7,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from app.supabase_inventory import get_yard_inventory, inventory_to_dataframe
 from app.settings import teu
+from app.yard_monitor import render as render_yard_monitor
 
 ROOT=Path(__file__).resolve().parent
 CFG=ROOT/"data"/"yard_config.json"
@@ -354,6 +355,8 @@ elif page=="Thống kê tồn bãi":
   st.caption(f"{len(view):,} dòng chi tiết (không bao gồm các vùng chỉ có thống kê)")
   st.dataframe(view.drop(columns=[x for x in view if x.startswith("_")],errors="ignore"),use_container_width=True,height=600)
   st.download_button("Tải CSV chi tiết",view.drop(columns=[x for x in view if x.startswith("_")],errors="ignore").to_csv(index=False).encode("utf-8-sig"),"ton_bai.csv","text/csv")
+elif page=="Giám sát bãi":
+ render_yard_monitor(d)
 elif page=="Dữ liệu tồn bãi":
  st.subheader("Tra cứu tồn bãi")
  query=st.text_input("Nhập số container / tàu / vị trí / POD / hãng")
@@ -362,79 +365,6 @@ elif page=="Dữ liệu tồn bãi":
  st.write(f"Đang hiển thị **{len(view):,}** bản ghi")
  st.dataframe(view.drop(columns=[x for x in view if x.startswith("_")],errors="ignore"),use_container_width=True,height=650)
  st.download_button("Xuất dữ liệu CSV",view.drop(columns=[x for x in view if x.startswith("_")],errors="ignore").to_csv(index=False).encode("utf-8-sig"),"yard_inventory.csv","text/csv")
-elif page=="Giám sát bãi":
- st.subheader("Giám sát bãi · Container Export")
- st.caption("Hiện sơ đồ các block đang có container Export. Chọn cách tô màu theo mã tàu hoặc cảng dỡ.")
- import streamlit.components.v1 as components
- mapping_file=st.file_uploader("Tải file mapping Mã tàu|Tên tàu (TXT/CSV)",type=["txt","csv"],key="yard_watch_mapping")
- ship_map={}
- if mapping_file is not None:
-  try:
-   raw_text=mapping_file.getvalue().decode("utf-8-sig",errors="replace")
-   for line in raw_text.splitlines():
-    parts=[x.strip() for x in line.split("|",1)]
-    if len(parts)==2 and parts[0] and parts[1]:
-     if parts[0].lower() in {"mã tàu","ma tau","ship code","code"}:continue
-     ship_map[parts[0].upper()]=parts[1]
-   st.success(f"Đã nạp {len(ship_map):,} dòng mapping mã tàu → tên tàu.")
-  except Exception as e:st.error(f"Không đọc được file mapping: {e}")
- exp=d[d["_dir"].eq("export")].copy()
- exp=exp[exp["_parts"].notna() & exp["_block"].astype(str).str.strip().ne("")]
- if exp.empty:
-  st.info("Snapshot hiện không có container Export với vị trí bãi hợp lệ.")
- else:
-  exp["_ship_code"]=exp["Lịch trình tàu"].astype(str).str.strip()
-  exp["_ship_name"]=exp["_ship_code"].map(lambda x:ship_map.get(x.upper(),x if x else "Chưa rõ tàu"))
-  exp["_pod_display"]=exp["Cảng Dỡ"].astype(str).str.strip().replace("","Chưa rõ POD")
-  color_mode=st.radio("Tô màu theo",["Mã tàu","Cảng dỡ"],horizontal=True,key="yard_watch_color")
-  group_col="_ship_code" if color_mode=="Mã tàu" else "_pod_display"
-  groups=sorted(exp[group_col].fillna("").astype(str).replace("","Chưa xác định").unique())
-  palette=["#2563EB","#DC2626","#059669","#7C3AED","#D97706","#0891B2","#DB2777","#4D7C0F","#9333EA","#0F766E","#B45309","#475569","#C026D3","#1D4ED8","#65A30D","#EA580C","#0E7490","#BE123C","#6D28D9","#15803D"]
-  group_colors={g:palette[i%len(palette)] for i,g in enumerate(groups)}
-  st.markdown("**Chú giải màu**")
-  legend_html='<div style="display:flex;flex-wrap:wrap;gap:8px 14px;margin:4px 0 14px">'
-  for g in groups:
-   label=ship_map.get(g.upper(),g) if color_mode=="Mã tàu" else g
-   legend_html+=f'<span style="display:inline-flex;align-items:center;gap:6px;font:12px Arial"><i style="width:13px;height:13px;border-radius:3px;background:{group_colors[g]};display:inline-block"></i>{html.escape(str(g))} · {html.escape(str(label))}</span>'
-  legend_html+='</div>'
-  st.markdown(legend_html,unsafe_allow_html=True)
-  blocks=sorted(exp["_block"].unique())
-  per_row=st.slider("Số block trên mỗi hàng",1,4,2,key="yard_watch_blocks_per_row")
-  block_cols=st.columns(per_row)
-  for bi,block in enumerate(blocks):
-   bd=exp[exp["_block"].eq(block)].copy()
-   bd=bd[pd.notna(bd["_bay"])&pd.notna(bd["_row"])&pd.notna(bd["_tier"])]
-   if bd.empty:continue
-   bays=sorted(bd["_bay"].astype(int).unique());rows=sorted(bd["_row"].astype(int).unique());tiers=sorted(bd["_tier"].astype(int).unique(),reverse=True)
-   cell_w=108;cell_h=64;left=44;top=48
-   width=left+len(bays)*cell_w+8;height=top+len(rows)*(len(tiers)*cell_h+30)+8
-   svg=[f'<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 {width} {height}" style="font-family:Arial">',f'<text x="8" y="22" font-size="18" font-weight="bold" fill="#17324d">BLOCK {html.escape(str(block))} · {len(bd)} Export</text>']
-   ybase=top
-   for rowno in rows:
-    svg.append(f'<text x="8" y="{ybase+13}" font-size="12" font-weight="bold" fill="#475569">ROW {rowno:02d}</text>')
-    for j,bay in enumerate(bays):svg.append(f'<text x="{left+j*cell_w+cell_w/2}" y="{ybase+29}" text-anchor="middle" font-size="12" font-weight="bold" fill="#334155">Bay {bay:02d}</text>')
-    for ti,tier in enumerate(tiers):
-     y=ybase+35+ti*cell_h
-     svg.append(f'<text x="30" y="{y+cell_h/2+4}" text-anchor="middle" font-size="11" fill="#475569">T{tier}</text>')
-     for bj,bay in enumerate(bays):
-      x=left+bj*cell_w
-      recs=bd[(bd["_bay"].astype(int)==bay)&(bd["_row"].astype(int)==rowno)&(bd["_tier"].astype(int)==tier)]
-      if recs.empty:
-       svg.append(f'<rect x="{x}" y="{y}" width="{cell_w-3}" height="{cell_h-3}" rx="5" fill="#f8fafc" stroke="#cbd5e1"/>');continue
-      rec=recs.iloc[0];group=str(rec.get(group_col,"Chưa xác định") or "Chưa xác định");fill=group_colors.get(group,"#64748b")
-      code=str(rec.get("_ship_code","") or "Chưa rõ");name=str(rec.get("_ship_name","") or "Chưa rõ tàu");size=str(rec.get("Kích cỡ","") or "?");pod=str(rec.get("_pod_display","") or "Chưa rõ POD")
-      title=html.escape(f"Mã tàu: {code} | Tên tàu: {name} | Size: {size} | POD: {pod} | Container: {rec.get('Container','')}")
-      svg.append(f'<g><title>{title}</title><rect x="{x}" y="{y}" width="{cell_w-3}" height="{cell_h-3}" rx="5" fill="{fill}" stroke="#ffffff" stroke-width="2"/>')
-      svg.append(f'<text x="{x+5}" y="{y+15}" font-size="10" font-weight="bold" fill="#fff">{html.escape(code[:17])}</text>')
-      svg.append(f'<text x="{x+5}" y="{y+28}" font-size="9" fill="#fff">{html.escape(name[:20])}</text>')
-      svg.append(f'<text x="{x+5}" y="{y+41}" font-size="10" font-weight="bold" fill="#fff">{html.escape(size)}</text>')
-      svg.append(f'<text x="{x+5}" y="{y+54}" font-size="10" fill="#fff">POD {html.escape(pod[:13])}</text></g>')
-    ybase+=len(tiers)*cell_h+30
-   svg.append('</svg>')
-   with block_cols[bi%per_row]:
-    st.markdown(f'<div style="border:1px solid #dbe5f0;border-radius:12px;padding:8px;background:#fff;margin-bottom:12px;overflow-x:auto">{"".join(svg)}</div>',unsafe_allow_html=True)
-  st.caption("Sơ đồ tạm thời chỉ hiển thị block có Export. Rê chuột lên ô để xem đầy đủ thông tin container.")
-
 elif page=="Kiểm tra hàng xuất":
  st.subheader("Kiểm tra hàng xuất · Sơ đồ mặt cắt")
  mode=st.radio("Danh sách kiểm tra",["Dán danh sách container","Chọn tàu xuất","Lọc theo POD"],horizontal=True)
