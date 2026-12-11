@@ -163,12 +163,22 @@ if page=="Tổng quan":
  [data-testid="stDataFrame"] [role="columnheader"]{background:#eaf2fb!important;color:#183b5b!important;font-weight:800!important}
  </style>""",unsafe_allow_html=True)
  st.markdown('<div class="tv-overview"><h2>⚓ Tổng quan khai thác bãi</h2></div>',unsafe_allow_html=True)
+ # Chỉ quy đổi các KPI Nhập/Xuất/Vỏ/Lạnh sang TEU; KPI tổng Container và TEU giữ nguyên.
+ kpi_teu={
+  "Container":m["Container"],
+  "TEU":m["TEU"],
+  "Nhập":int(main.loc[main["_dir"].eq("import"),"_teu"].sum()),
+  "Xuất":int(main.loc[main["_dir"].eq("export"),"_teu"].sum()),
+  "Vỏ":int(main.loc[main["_fe"].eq("E"),"_teu"].sum()),
+  "Lạnh":int(main.loc[main["_cargo"].eq("RF"),"_teu"].sum())
+ }
  kpi_cols=st.columns(6)
  kpi_colors=["#e8f3ff","#e8fbf2","#fff3e5","#ffecec","#f2eaff","#e5faff"]
- for col,label,bg in zip(kpi_cols,["Container","TEU","Nhập","Xuất","Vỏ","Lạnh"],kpi_colors):
+ for col,label,bg in zip(kpi_cols,["Container","TEU","Nhập (TEU)","Xuất (TEU)","Vỏ (TEU)","Lạnh (TEU)"],kpi_colors):
+  key=label.replace(" (TEU)","")
   with col:
    st.markdown(f'<div style="background:{bg};border:1px solid #d9e5f0;border-radius:14px;padding:4px 10px">',unsafe_allow_html=True)
-   st.metric(label,f"{m[label]:,}")
+   st.metric(label,f"{kpi_teu[key]:,}")
    st.markdown("</div>",unsafe_allow_html=True)
  snapshot_obj=st.session_state.get("snapshot",{})
  zone_stats=snapshot_obj.get("zones",[]) if isinstance(snapshot_obj,dict) else []
