@@ -47,13 +47,11 @@ def render(d):
     st.caption(f"{len(export):,} container Export · {len(blocks)} block có vị trí · ánh xạ mã tàu từ data/matau.txt")
     import streamlit.components.v1 as components
     cw,ch,gap=25,22,9
-    parts=['<div style="font-family:Arial;overflow-x:auto;border:1px solid #dbe3ec;padding:12px;background:#fff">']
+    parts=['<div id="yardWrap" style="font-family:Arial;border:1px solid #dbe3ec;padding:8px;background:#fff">']
     for block in blocks:
         bd=export[export["_block"].eq(block)]
         bays=sorted(bd["_bay"].unique())
-        if only:
-            pairs=sorted(set(((int(b)-1)//2*2+1 for b in bays)))
-        else:pairs=list(range(1,max(bays)+1,2))
+        pairs=sorted(set(((int(b)-1)//2*2+1 for b in bays))) if only else list(range(1,max(bays)+1,2))
         maxrow=max(1,int(bd["_row"].max()));maxtier=max(1,int(bd["_tier"].max()))
         parts.append(f'<h3 style="margin:10px 0;color:#17324d">{html.escape(str(block))}</h3><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px">')
         for pair in pairs:
@@ -69,14 +67,25 @@ def render(d):
                     if rec is not None:
                         fill=_color(rec["_paint"])
                         if labels:
-                            vessel=str(rec["_vessel_name"])
-                            txt=(vessel[:8] if by=="Tàu" else str(rec["_pod"])[:5])+" "+str(rec.get("Kích cỡ",""))[:3]
-                    parts.append(f'<div title="{html.escape(str(rec.get("Container","")) if rec is not None else "")}" style="width:{cw}px;height:{ch}px;box-sizing:border-box;border:1px solid #48515b;background:{fill};color:white;font-size:7px;display:flex;align-items:center;justify-content:center;overflow:hidden">{html.escape(txt)}</div>')
+                            txt=(str(rec["_vcode"])[:8] if by=="Tàu" else str(rec["_pod"])[:5])+" "+str(rec.get("Kích cỡ",""))[:3]
+                    parts.append(f'<div title="{html.escape(str(rec.get("Container","")) if rec is not None else "")}" style="width:{cw}px;height:{ch}px;box-sizing:border-box;border:1px solid #48515b;background:{fill};color:white;font-size:7px;display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap">{html.escape(txt)}</div>')
                 parts.append(f'<div style="font-size:10px;text-align:center">{row:02d}</div></div>')
             parts.append('</div></div>')
         parts.append('</div>')
     parts.append('</div>')
-    components.html("".join(parts),height=min(1000,max(300,220*len(blocks))),scrolling=True)
+    zoom_doc="""<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+    <style>body{margin:0;font-family:Arial}#tools{position:sticky;top:0;background:#f1f5f9;padding:6px;z-index:5}
+    button{padding:5px 12px;margin-right:5px}#vp{height:calc(100vh - 45px);overflow:auto;border:1px solid #cbd5e1;touch-action:pan-x pan-y}
+    #canvas{transform-origin:0 0;width:max-content}#canvas svg{max-width:none}</style></head><body>
+    <div id="tools"><button onclick="zoom(1.2)">＋ Zoom</button><button onclick="zoom(1/1.2)">－ Thu nhỏ</button><button onclick="reset()">100%</button><span id="pct">100%</span></div>
+    <div id="vp"><div id="canvas">""" + "".join(parts) + """</div></div>
+    <script>
+    let s=1;const vp=document.getElementById('vp'),cv=document.getElementById('canvas');
+    function zoom(f){let old=s;s=Math.max(.35,Math.min(3,s*f));cv.style.zoom=s;document.getElementById('pct').textContent=Math.round(s*100)+'%';}
+    function reset(){s=1;cv.style.zoom=1;vp.scrollLeft=0;vp.scrollTop=0;document.getElementById('pct').textContent='100%';}
+    vp.addEventListener('wheel',e=>{if(e.ctrlKey){e.preventDefault();zoom(e.deltaY<0?1.1:1/1.1)}},{passive:false});
+    </script></body></html>"""
+    components.html(zoom_doc,height=700,scrolling=False)
     groups=export.groupby("_paint").size().sort_values(ascending=False)
     st.markdown("#### Chú giải màu / số lượng")
     legend=[]
