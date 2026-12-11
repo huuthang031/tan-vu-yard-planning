@@ -17,9 +17,37 @@ st.markdown("""
 [data-testid="stSidebar"] *{color:#f3f6fb}
 .block-container{padding-top:1.1rem;padding-bottom:2rem}
 div[data-testid="stMetric"]{background:#f4f7fb;border:1px solid #dbe4ef;padding:13px;border-radius:10px}
+div[data-testid="stMetric"]{display:flex;flex-direction:column;align-items:center;text-align:center!important;justify-content:center;min-height:112px}
+div[data-testid="stMetric"] [data-testid="stMetricLabel"],
+div[data-testid="stMetric"] label{width:100%;justify-content:center;text-align:center!important}
+div[data-testid="stMetric"] [data-testid="stMetricValue"]{width:100%;justify-content:center;text-align:center!important;margin:0 auto}
+div[data-testid="stMetric"] [data-testid="stMetricDelta"]{justify-content:center;text-align:center!important}
+div[data-testid="stMetric"] [data-testid="stMetricLabel"] p{width:100%;text-align:center!important}
+
 div[data-testid="stMetric"] label{color:#52657a}
 h1,h2,h3{color:#17324d}
-.stTabs [data-baseweb="tab"]{font-weight:600}
+ .stTabs [data-baseweb="tab"]{font-weight:600}
+ @media (max-width: 768px){
+   .block-container{padding: .65rem .7rem 1.2rem!important}
+   [data-testid="stSidebar"]{min-width:0}
+   .tv-overview{padding:16px!important;border-radius:13px!important;margin-bottom:12px!important}
+   .tv-overview h2{font-size:1.18rem!important;line-height:1.3}
+   div[data-testid="stMetric"]{padding:10px!important;border-radius:11px!important;min-height:94px!important;align-items:center!important;text-align:center!important}
+   div[data-testid="stMetric"] [data-testid="stMetricValue"],div[data-testid="stMetric"] [data-testid="stMetricLabel"]{justify-content:center!important;text-align:center!important;width:100%!important}
+   div[data-testid="stMetric"] label{font-size:.78rem!important}
+   div[data-testid="stMetric"] [data-testid="stMetricValue"]{font-size:1.35rem!important}
+   [data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;gap:.55rem!important}
+   [data-testid="stHorizontalBlock"]>[ data-testid="column"]{flex:1 1 100%!important;width:100%!important;min-width:0!important}
+   [data-testid="stDataFrame"]{width:100%!important;max-width:100%!important}
+   [data-testid="stDataFrame"] [role="gridcell"],[data-testid="stDataFrame"] [role="columnheader"]{font-size:12px!important}
+   h1{font-size:1.65rem!important}
+   h2{font-size:1.3rem!important}
+   h3{font-size:1.08rem!important}
+ }
+ @media (min-width: 769px) and (max-width: 1100px){
+   .block-container{padding-left:1.25rem;padding-right:1.25rem}
+   div[data-testid="stMetric"]{padding:10px}
+ }
 /* Màu chữ xanh navy đậm cho các bảng */ 
 .tv-report td{color:#173b68}
 [data-testid="stDataFrame"] [role="gridcell"],[data-testid="stDataFrame"] [role="columnheader"]{color:#173b68!important;font-weight:700!important}
@@ -110,7 +138,7 @@ with st.sidebar:
  st.markdown("---")
  st.caption("Tan Vu Yard Planning · Web")
 st.title("Tan Vu Yard Planning")
-st.caption("Quản lý tồn bãi và kiểm tra hàng xuất · Nguồn dữ liệu snapshot Supabase")
+
 if d.empty:
  st.error("Không tải được dữ liệu tồn bãi.")
  st.code(st.session_state.load_error or "Snapshot rỗng")
@@ -125,18 +153,79 @@ main=base[~base["Vùng"].str.upper().isin(sat)&~base["_block"].str.upper().isin(
 def metric_row(frame):
  return {"Container":len(frame),"TEU":int(frame["_teu"].sum()),"Nhập":int(frame["_dir"].eq("import").sum()),"Xuất":int(frame["_dir"].eq("export").sum()),"Vỏ":int(frame["_fe"].eq("E").sum()),"Lạnh":int(frame["_cargo"].eq("RF").sum())}
 if page=="Tổng quan":
- m=metric_row(main);a,b,c,e,f,g=st.columns(6)
- for col,label in zip([a,b,c,e,f,g],["Container","TEU","Nhập","Xuất","Vỏ","Lạnh"]):col.metric(label,f"{m[label]:,}")
- st.subheader("Tồn theo khu vực")
- reg=base.assign(_region=base["Vùng"].replace("","Chưa xác định")).groupby("_region").agg(Container=("Container","count"),TEU=("_teu","sum")).sort_values("Container",ascending=False)
- st.dataframe(reg,use_container_width=True)
- c1,c2=st.columns(2)
- with c1:
-  st.markdown("**Theo hướng**");st.bar_chart(base["_dir"].replace({"":"Chưa rõ"}).value_counts())
- with c2:
-  st.markdown("**Theo kích cỡ**");st.bar_chart(base["Kích cỡ"].replace({"":"Chưa rõ"}).value_counts())
- st.subheader("Bản ghi mới nhất trong snapshot")
- st.dataframe(d.drop(columns=[x for x in d if x.startswith("_")],errors="ignore").head(300),use_container_width=True,height=420)
+ m=metric_row(main)
+ st.markdown("""<style>
+ .tv-overview{background:linear-gradient(120deg,#10243a 0%,#235b83 55%,#347fb0 100%);border-radius:18px;padding:22px 26px;margin:0 0 18px;color:white;box-shadow:0 8px 24px #17324d22}
+ .tv-overview h2{color:white;margin:0;font-size:1.55rem}.tv-overview p{color:#e2effa;margin:5px 0 0}
+ .tv-section{font-size:1.1rem;font-weight:850;color:#17324d;margin:0 0 10px}
+ div[data-testid="stMetric"]{background:linear-gradient(145deg,#fff,#eef6ff);border:1px solid #cfe0f2;border-radius:15px;padding:15px 17px;box-shadow:0 5px 16px #163a5b12}
+ [data-testid="stDataFrame"]{border:1px solid #dbe5f0;border-radius:12px;overflow:hidden}
+ [data-testid="stDataFrame"] [role="columnheader"]{background:#eaf2fb!important;color:#183b5b!important;font-weight:800!important}
+ </style>""",unsafe_allow_html=True)
+ st.markdown('<div class="tv-overview"><h2>⚓ Tổng quan khai thác bãi</h2></div>',unsafe_allow_html=True)
+ kpi_cols=st.columns(6)
+ kpi_colors=["#e8f3ff","#e8fbf2","#fff3e5","#ffecec","#f2eaff","#e5faff"]
+ for col,label,bg in zip(kpi_cols,["Container","TEU","Nhập","Xuất","Vỏ","Lạnh"],kpi_colors):
+  with col:
+   st.markdown(f'<div style="background:{bg};border:1px solid #d9e5f0;border-radius:14px;padding:4px 10px">',unsafe_allow_html=True)
+   st.metric(label,f"{m[label]:,}")
+   st.markdown("</div>",unsafe_allow_html=True)
+ snapshot_obj=st.session_state.get("snapshot",{})
+ zone_stats=snapshot_obj.get("zones",[]) if isinstance(snapshot_obj,dict) else []
+ configured={str(x).strip().upper() for x in cfg.get("satellite_yards",[]) if str(x).strip()}
+ zone_by={str(z.get("zone","")).strip().upper():z for z in zone_stats if isinstance(z,dict) and str(z.get("zone","")).strip().upper() in configured}
+ zone_rows=[]
+ for zone,zv in sorted(zone_by.items()):
+  c20=int(zv.get("c20",0) or 0);c40=int(zv.get("c40",0) or 0)
+  total=int(zv.get("total",c20+c40) or 0)
+  zone_rows.append({"Khu vực nối dài":zone,"Container":total,"TEU":c20+2*c40})
+ reg=pd.DataFrame(zone_rows,columns=["Khu vực nối dài","Container","TEU"])
+ left,right=st.columns([1.05,.95],gap="large")
+ with left:
+  st.markdown('<div class="tv-section">📍 Tồn tại bãi nối dài đã cấu hình</div>',unsafe_allow_html=True)
+  if reg.empty:
+   st.info("Không có thống kê snapshot khớp các khu vực bãi nối dài đang cấu hình: "+(", ".join(sorted(configured)) if configured else "(chưa cấu hình)"))
+  else:
+   st.dataframe(reg.style.set_properties(**{"text-align":"center","font-weight":"bold"}).set_table_styles([{"selector":"th","props":[("text-align","center"),("background-color","#dbeafe"),("color","#17324d"),("font-weight","bold")]},{"selector":"td","props":[("border-color","#dbe5f0")]}]),use_container_width=True,hide_index=True,height=min(350,48+38*len(reg)))
+ with right:
+  st.markdown('<div class="tv-section">🍩 Cơ cấu Nhập · Xuất · Vỏ · Lạnh</div>',unsafe_allow_html=True)
+  composition={"Nhập":m["Nhập"],"Xuất":m["Xuất"],"Vỏ":m["Vỏ"],"Lạnh":m["Lạnh"]}
+  pie=pd.DataFrame({"Nhóm":list(composition.keys()),"Container":list(composition.values())})
+  pie_colors={"Nhập":"#3b82f6","Xuất":"#f97316","Vỏ":"#8b5cf6","Lạnh":"#06b6d4"}
+  fig=go.Figure(go.Pie(labels=pie["Nhóm"],values=pie["Container"],hole=.60,sort=False,
+   marker=dict(colors=[pie_colors[x] for x in pie["Nhóm"]],line=dict(color="white",width=3)),
+   textinfo="label+percent",textfont=dict(size=12),hovertemplate="%{label}<br>%{value:,} cont<extra></extra>"))
+  fig.update_layout(height=315,margin=dict(l=5,r=5,t=5,b=5),legend=dict(orientation="h",yanchor="bottom",y=-.08,xanchor="center",x=.5),paper_bgcolor="rgba(0,0,0,0)")
+  st.plotly_chart(fig,use_container_width=True,config={"displayModeBar":False})
+ st.markdown("<br>",unsafe_allow_html=True)
+ top_left,top_right=st.columns(2,gap="large")
+ rank_colors=["#fff1b8","#e8edf3","#fbe0c2"]+["#f4f7fb"]*7
+ with top_left:
+  st.markdown('<div class="tv-section">🏆 Top 10 hãng tàu có vỏ nhiều nhất</div>',unsafe_allow_html=True)
+  empties=main[main["_fe"].eq("E")].copy()
+  empties["_carrier"]=empties["Hãng"].fillna("").astype(str).str.strip().replace("", "Chưa xác định")
+  carrier=empties.groupby("_carrier").agg(Container=("Container","count"),TEU=("_teu","sum")).sort_values(["Container","TEU"],ascending=False).head(10).reset_index().rename(columns={"_carrier":"Hãng tàu","Container":"Số cont vỏ","TEU":"TEU vỏ"})
+  if carrier.empty: st.info("Không có dữ liệu container vỏ để xếp hạng.")
+  else:
+   carrier.insert(0,"Hạng",["🥇","🥈","🥉"]+[str(i) for i in range(4,len(carrier)+1)])
+   carrier["Tỷ trọng"]=(carrier["Số cont vỏ"]/max(1,len(empties))*100).map(lambda x:f"{x:.1f}%")
+   sty=carrier.style.set_properties(**{"text-align":"center","font-weight":"600"}).set_table_styles([{"selector":"th","props":[("text-align","center"),("background-color","#dbeafe"),("color","#17324d"),("font-weight","bold")]},{"selector":"td","props":[("border-color","#dbe5f0")]}]).apply(lambda x:[f"background-color:{rank_colors[min(x.name,9)]}" for _ in x],axis=1)
+   st.dataframe(sty,use_container_width=True,hide_index=True,height=min(430,48+36*len(carrier)))
+   st.caption(f"📦 Tổng vỏ: {len(empties):,} cont · {int(empties['_teu'].sum()):,} TEU")
+ with top_right:
+  st.markdown('<div class="tv-section">🚢 Top 10 tàu hạ hàng nhiều nhất</div>',unsafe_allow_html=True)
+  inbound=main[main["_dir"].eq("import")].copy()
+  inbound["_vessel"]=inbound["Lịch trình tàu"].fillna("").astype(str).str.strip().replace("", "Chưa xác định")
+  vessel=inbound.groupby("_vessel").agg(Container=("Container","count"),TEU=("_teu","sum")).sort_values(["Container","TEU"],ascending=False).head(10).reset_index().rename(columns={"_vessel":"Tên tàu","Container":"Cont hạ","TEU":"TEU hạ"})
+  if vessel.empty: st.info("Không có dữ liệu nhập tàu để xếp hạng.")
+  else:
+   vessel.insert(0,"Hạng",["🥇","🥈","🥉"]+[str(i) for i in range(4,len(vessel)+1)])
+   vessel["Tỷ trọng"]=(vessel["Cont hạ"]/max(1,len(inbound))*100).map(lambda x:f"{x:.1f}%")
+   sty=vessel.style.set_properties(**{"text-align":"center","font-weight":"600"}).set_table_styles([{"selector":"th","props":[("text-align","center"),("background-color","#d1fae5"),("color","#064e3b"),("font-weight","bold")]},{"selector":"td","props":[("border-color","#dbe5f0")]}]).apply(lambda x:[f"background-color:{rank_colors[min(x.name,9)]}" for _ in x],axis=1)
+   st.dataframe(sty,use_container_width=True,hide_index=True,height=min(430,48+36*len(vessel)))
+   st.caption(f"⚓ Tổng nhập: {len(inbound):,} cont · {int(inbound['_teu'].sum()):,} TEU")
+ st.caption("Dashboard tổng hợp từ snapshot Supabase. Chi tiết container xem tại các module tương ứng.")
+
 elif page=="Thống kê tồn bãi":
  st.subheader("Báo cáo tồn bãi tại cảng Tân Vũ")
  cargo_norm=d["_cargo"].astype(str).str.upper()
