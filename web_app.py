@@ -213,17 +213,17 @@ if page=="Tổng quan":
    st.dataframe(sty,use_container_width=True,hide_index=True,height=min(430,48+36*len(carrier)))
    st.caption(f"📦 Tổng vỏ: {len(empties):,} cont · {int(empties['_teu'].sum()):,} TEU")
  with top_right:
-  st.markdown('<div class="tv-section">🚢 Top 10 tàu hạ hàng nhiều nhất</div>',unsafe_allow_html=True)
-  inbound=main[main["_dir"].eq("import")].copy()
+  st.markdown('<div class="tv-section">🚢 Top 10 tàu theo class Export nhiều nhất</div>',unsafe_allow_html=True)
+  inbound=main[main["_dir"].eq("export")].copy()
   inbound["_vessel"]=inbound["Lịch trình tàu"].fillna("").astype(str).str.strip().replace("", "Chưa xác định")
-  vessel=inbound.groupby("_vessel").agg(Container=("Container","count"),TEU=("_teu","sum")).sort_values(["Container","TEU"],ascending=False).head(10).reset_index().rename(columns={"_vessel":"Tên tàu","Container":"Cont hạ","TEU":"TEU hạ"})
+  vessel=inbound.groupby("_vessel").agg(Container=("Container","count"),TEU=("_teu","sum")).sort_values(["Container","TEU"],ascending=False).head(10).reset_index().rename(columns={"_vessel":"Tên tàu","Container":"Cont Export","TEU":"TEU Export"})
   if vessel.empty: st.info("Không có dữ liệu nhập tàu để xếp hạng.")
   else:
    vessel.insert(0,"Hạng",["🥇","🥈","🥉"]+[str(i) for i in range(4,len(vessel)+1)])
-   vessel["Tỷ trọng"]=(vessel["Cont hạ"]/max(1,len(inbound))*100).map(lambda x:f"{x:.1f}%")
+   vessel["Tỷ trọng"]=(vessel["Cont Export"]/max(1,len(inbound))*100).map(lambda x:f"{x:.1f}%")
    sty=vessel.style.set_properties(**{"text-align":"center","font-weight":"600"}).set_table_styles([{"selector":"th","props":[("text-align","center"),("background-color","#d1fae5"),("color","#064e3b"),("font-weight","bold")]},{"selector":"td","props":[("border-color","#dbe5f0")]}]).apply(lambda x:[f"background-color:{rank_colors[min(x.name,9)]}" for _ in x],axis=1)
    st.dataframe(sty,use_container_width=True,hide_index=True,height=min(430,48+36*len(vessel)))
-   st.caption(f"⚓ Tổng nhập: {len(inbound):,} cont · {int(inbound['_teu'].sum()):,} TEU")
+   st.caption(f"⚓ Tổng class Export: {len(inbound):,} cont · {int(inbound['_teu'].sum()):,} TEU")
  st.caption("Dashboard tổng hợp từ snapshot Supabase. Chi tiết container xem tại các module tương ứng.")
 
 elif page=="Thống kê tồn bãi":
