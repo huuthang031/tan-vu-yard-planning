@@ -7,7 +7,6 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from app.supabase_inventory import get_yard_inventory, inventory_to_dataframe
 from app.settings import teu
-from app.yard_monitor import render as render_yard_monitor
 
 ROOT=Path(__file__).resolve().parent
 CFG=ROOT/"data"/"yard_config.json"
@@ -67,6 +66,50 @@ def load_snapshot():
     snap=get_yard_inventory()
     return snap,inventory_to_dataframe(snap).fillna("")
 def norm_cont(x):return re.sub(r"[\s-]","",str(x or "").upper()).strip()
+
+def extract_container_ids_from_excel(file_bytes):
+    """Trích mã container từ mọi sheet/cột, không phụ thuộc hàng tiêu đề."""
+    import io
+    import requests
+    book=pd.ExcelFile(io.BytesIO(file_bytes))
+    values=[]
+    for sheet in book.sheet_names:
+        frame=pd.read_excel(book,sheet_name=sheet,header=None,dtype=str).fillna("")
+        for value in frame.astype(str).values.ravel():
+            text=value.upper()
+            values.append(text)
+    # Nhận diện theo mẫu ISO container; chấp nhận khoảng trắng/dấu gạch chen.
+    found=set()
+    for value in values:
+        for match in re.findall(r"(?<![A-Z0-9])[A-Z]{4}\s*-?\s*\d{7}(?!\d)",value):
+            cleaned=norm_cont(match)
+            if re.fullmatch(r"[A-Z]{4}\d{7}",cleaned):
+                found.add(cleaned)
+    # AI tùy chọn: khi có OPENAI_API_KEY, gửi các ô văn bản (không gửi toàn bộ file)
+    # để AI tìm mã bị trình bày lạ; regex luôn chạy làm phương án dự phòng.
+    api_key=os.getenv("OPENAI_API_KEY","").strip()
+    if not api_key:
+        try: api_key=str(st.secrets.get("OPENAI_API_KEY","")).strip()
+        except Exception: api_key=""
+    if api_key and values:
+        sample=[v[:180] for v in values if v.strip()][:500]
+        try:
+            response=requests.post(
+                "https://api.openai.com/v1/chat/completions",
+                headers={"Authorization":f"Bearer {api_key}","Content-Type":"application/json"},
+                json={"model":"gpt-4o-mini","temperature":0,
+                      "messages":[{"role":"system","content":"Bạn là bộ trích xuất mã container từ dữ liệu Excel nhiều bố cục. Chỉ trả JSON dạng {\\\"containers\\\":[\\\"ABCD1234567\\\"]}. Chuẩn mã container gồm 4 chữ cái và 7 chữ số. Không suy đoán mã không có trong dữ liệu."},
+                                 {"role":"user","content":"Trích mã container có thật trong các ô Excel sau, chuẩn hóa bỏ dấu cách/dấu gạch:\\n"+json.dumps(sample,ensure_ascii=False)}]},
+                timeout=25)
+            if response.ok:
+                content=response.json()["choices"][0]["message"]["content"]
+                parsed=json.loads(re.search(r"\{.*\}",content,re.S).group(0))
+                for item in parsed.get("containers",[]):
+                    code=norm_cont(item)
+                    if re.fullmatch(r"[A-Z]{4}\d{7}",code):found.add(code)
+        except Exception:
+            pass
+    return sorted(found),book.sheet_names
 def pos_parts(x):
     m=re.match(r"^(.+)-(\d+)-(\d+)-(\d+)$",str(x or "").strip().upper())
     if not m:return None
@@ -338,25 +381,7 @@ elif page=="Thống kê tồn bãi":
  rows.append(statrow("Tổng bãi nối dài",ext_total,True,True))
  report_html='<div style="width:100%;max-width:556px;min-width:0;overflow:visible"><table class="tv-report" style="border:1px solid #111;table-layout:fixed;border-collapse:collapse;width:100%;min-width:0;max-width:556px;font-family:Arial,sans-serif;font-size:clamp(12px,3.6vw,16px);line-height:1.15;text-align:center;color:#111"><colgroup><col style="width:37.05%"><col style="width:33.45%"><col style="width:12.95%"><col style="width:16.55%"></colgroup><tbody>'+''.join(rows)+'</tbody></table></div>'
  st.markdown(report_html,unsafe_allow_html=True)
- with st.expander("Kiểm tra dữ liệu và các nhóm tính"):
-  st.write({"Chi tiết vị trí":len(detail_main),"Zone bổ sung Tân Vũ":zone_sum(main_zones),"Tân Vũ tổng":main_total,"Tân Vũ + bãi nối dài":all_total,"TV1":zone_sum(zsubset({"TV1"})),"TV2":zone_sum(zsubset({"TV2"})),"TV3":zone_sum(zsubset({"TV3"})),"Bãi nối dài":ext_total})
- tabB,tabC=st.tabs(["Phân tích","Chi tiết"])
- with tabB:
-  dimension=st.selectbox("Thống kê theo",["Hãng","Kích cỡ","F/E","Hướng","Cảng Dỡ","Vùng","Loại Hàng","Lịch trình tàu"])
-  x=detail_all[dimension].replace("","Chưa rõ").value_counts().head(40)
-  st.bar_chart(x);st.dataframe(x.rename("Container").to_frame(),use_container_width=True)
- with tabC:
-  filt=st.text_input("Lọc tức thì: container, block, tàu, POD, hãng…",key="statfilter",placeholder="Nhập từ khóa, kết quả lọc ngay khi gõ")
-  view=detail_all
-  if filt.strip():
-   # Ghép chuỗi theo dòng một lần để tìm nhanh trên mọi trường, không cần nút xác nhận.
-   search_text=view.drop(columns=[x for x in view.columns if x.startswith("_")],errors="ignore").astype(str).agg(" | ".join,axis=1)
-   view=view[search_text.str.contains(re.escape(filt.strip()),case=False,na=False)]
-  st.caption(f"{len(view):,} dòng chi tiết (không bao gồm các vùng chỉ có thống kê)")
-  st.dataframe(view.drop(columns=[x for x in view if x.startswith("_")],errors="ignore"),use_container_width=True,height=600)
-  st.download_button("Tải CSV chi tiết",view.drop(columns=[x for x in view if x.startswith("_")],errors="ignore").to_csv(index=False).encode("utf-8-sig"),"ton_bai.csv","text/csv")
-elif page=="Giám sát bãi":
- render_yard_monitor(d)
+
 elif page=="Dữ liệu tồn bãi":
  st.subheader("Tra cứu tồn bãi")
  query=st.text_input("Nhập số container / tàu / vị trí / POD / hãng")
@@ -367,7 +392,7 @@ elif page=="Dữ liệu tồn bãi":
  st.download_button("Xuất dữ liệu CSV",view.drop(columns=[x for x in view if x.startswith("_")],errors="ignore").to_csv(index=False).encode("utf-8-sig"),"yard_inventory.csv","text/csv")
 elif page=="Kiểm tra hàng xuất":
  st.subheader("Kiểm tra hàng xuất · Sơ đồ mặt cắt")
- mode=st.radio("Danh sách kiểm tra",["Dán danh sách container","Chọn tàu xuất","Lọc theo POD"],horizontal=True)
+ mode=st.radio("Danh sách kiểm tra",["Dán danh sách container","Chọn tàu xuất","Chọn file Excel"],horizontal=True)
  target_keys=set();external_missing=[];target=pd.DataFrame()
  if mode=="Dán danh sách container":
   pasted=st.text_area("Dán mã container (hỗ trợ nhiều mã trên dòng, cách nhau bằng dấu phẩy/khoảng trắng)",height=130,placeholder="ABCD1234567\nEFGH7654321")
@@ -378,12 +403,29 @@ elif page=="Kiểm tra hàng xuất":
   chosen=st.multiselect("Chọn lịch trình tàu",ships)
   target=d[d["_dir"].eq("export")&d["Lịch trình tàu"].isin(chosen)].copy();target_keys=set(target["_key"])
  else:
-  pods=sorted(d["Cảng Dỡ"].replace("","Không rõ").unique());chosenpod=st.multiselect("Chọn cảng dỡ (POD)",pods)
-  target=d[d["Cảng Dỡ"].replace("","Không rõ").isin(chosenpod)&d["_dir"].eq("export")].copy();target_keys=set(target["_key"])
+  excel_file=st.file_uploader("Chọn file Excel danh sách container",type=["xlsx","xls"],key="export_check_excel")
+  if excel_file is not None:
+   try:
+    found,sheets=extract_container_ids_from_excel(excel_file.getvalue())
+    st.caption("Đã quét toàn bộ sheet: "+", ".join(sheets))
+    st.info(f"Nhận diện được **{len(found):,} mã container**. Kiểm tra danh sách trước khi xác nhận.")
+    if found:
+     st.dataframe(pd.DataFrame({"Container nhận diện":found}),use_container_width=True,height=min(280,36+len(found)*len(found)))
+     confirm_excel=st.checkbox("Xác nhận dùng danh sách container đã nhận diện",key="confirm_excel_container_list")
+     if confirm_excel:
+      wanted=set(found)
+      target_keys=wanted
+      target=d[d["_key"].isin(wanted)&d["_dir"].eq("export")].copy()
+      external_missing=sorted(wanted-set(target["_key"]))
+    else:
+     st.warning("Không tìm thấy mã container hợp lệ trong file. Hãy kiểm tra file hoặc thử sheet khác.")
+   except Exception as e:
+    st.error(f"Không đọc được Excel: {e}")
  if target_keys:
   st.success(f"Danh sách yêu cầu: {len(target_keys):,} · Có trong snapshot: {target['_key'].nunique():,} · Không thấy trong tồn bãi: {len(external_missing):,}")
   if external_missing:st.warning("Container không tìm thấy: "+", ".join(external_missing[:80]))
   color_by=st.selectbox("Tô màu theo",["Cảng Dỡ","Kích cỡ","Lịch trình tàu","Hãng"])
+  show_weight=st.checkbox("Hiển thị trọng lượng thay nhãn (mặc định tắt)",value=False)
   only_selected=st.checkbox("Chỉ vẽ bay có container cần kiểm tra",value=True)
   detail=st.checkbox("Hiển thị nhãn container trong ô",value=True)
   # Bảng SUM HTML tự co theo nội dung, không tạo thanh cuộn riêng.
@@ -398,7 +440,11 @@ elif page=="Kiểm tra hàng xuất":
    sum_pivot=sum_pivot.reindex(sorted(sum_pivot.columns.astype(str)),axis=1)
    sum_pivot["Tổng"]=sum_pivot.sum(axis=1)
    sum_pivot.loc["TỔNG"]=sum_pivot.sum(axis=0)
-   st.markdown(f"#### SUM · Phân bổ theo {color_by}")
+   sum_title=f"SUM · Phân bổ theo {color_by}"
+   if mode=="Chọn tàu xuất":
+    ship_title=", ".join(map(str,chosen)) if chosen else "Chưa chọn tàu"
+    sum_title+=f" · Tàu: {ship_title}"
+   st.markdown(f"#### {sum_title}")
    table_css="border-collapse:collapse;width:max-content;max-width:none;font-size:13px;white-space:nowrap;"
    cell_css="border:1px solid #d9dee5;padding:8px 12px;text-align:center;"
    html_table=f'<div style="width:100%;overflow:visible"><table style="{table_css}"><thead><tr>'
@@ -511,8 +557,12 @@ elif page=="Kiểm tra hàng xuất":
         fill=color_for(str(rec.get(color_by,"Không rõ") or "Không rõ")) if is_target else "#a8adb3"
         if is_target and detail:
          # Nhãn trong ô luôn lấy theo trường đang chọn để tô màu.
-         label=str(rec.get(color_by,"") or "")
-         if color_by=="Cảng Dỡ":
+         label=str((rec.get("Trọng lượng","") or "") if show_weight else (rec.get(color_by,"") or ""))
+         if show_weight:
+          label=label.replace(",","").replace(" ","")
+          if label.endswith(".0"): label=label[:-2]
+          label=label[:5]
+         elif color_by=="Cảng Dỡ":
           # POD chỉ hiển thị các ký tự thứ 3 đến thứ 5.
           label=label[2:5]
          else:
@@ -607,6 +657,9 @@ elif page=="Kiểm tra hàng xuất":
   st.download_button("Tải danh sách kiểm tra CSV",target.drop(columns=[x for x in target if x.startswith("_")],errors="ignore").to_csv(index=False).encode("utf-8-sig"),"export_check.csv","text/csv")
  else:
   st.info("Chọn tàu/POD hoặc dán danh sách container để bắt đầu kiểm tra.")
+elif page=="Giám sát bãi":
+ from app.yard_monitor import render as render_yard_monitor
+ render_yard_monitor(d)
 elif page=="Cấu hình":
  st.subheader("Cấu hình thống kê")
  with st.form("cfg"):
@@ -618,6 +671,27 @@ elif page=="Cấu hình":
    cfg["excluded_locations"]=[x.strip().upper() for x in excluded.split(",") if x.strip()]
    CFG.parent.mkdir(parents=True,exist_ok=True);CFG.write_text(json.dumps(cfg,ensure_ascii=False,indent=2),encoding="utf-8")
    st.success("Đã lưu cấu hình.")
+ st.subheader("Màu theo hãng")
+ carrier_colors=cfg.get("carrier_colors",{})
+ if not isinstance(carrier_colors,dict): carrier_colors={}
+ with st.form("carrier_color_config"):
+  edited_colors={}
+  remove_colors=[]
+  for idx,(carrier,color) in enumerate(sorted(carrier_colors.items())):
+   c1,c2,c3=st.columns([3,2,1])
+   with c1: st.text_input("Hãng",value=carrier,key=f"carrier_name_{idx}",disabled=True)
+   with c2: edited_colors[carrier]=st.color_picker("Màu",value=color if str(color).startswith("#") else "#b8bec6",key=f"carrier_color_{idx}")
+   with c3:
+    if st.checkbox("Xóa",key=f"carrier_delete_{idx}"): remove_colors.append(carrier)
+  new_carrier=st.text_input("Thêm hãng mới",key="new_carrier_color_name")
+  new_color=st.color_picker("Màu hãng mới",value="#3478C5",key="new_carrier_color_value")
+  if st.form_submit_button("Lưu màu hãng"):
+   updated={str(k).strip().upper():v for k,v in edited_colors.items() if str(k).strip() and k not in remove_colors}
+   if new_carrier.strip(): updated[new_carrier.strip().upper()]=new_color
+   cfg["carrier_colors"]=updated
+   CFG.parent.mkdir(parents=True,exist_ok=True);CFG.write_text(json.dumps(cfg,ensure_ascii=False,indent=2),encoding="utf-8")
+   st.success("Đã lưu cấu hình màu hãng.")
+ st.caption("Khi chọn nhóm màu 'Hãng' ở Giám sát bãi, hãng có cấu hình dùng màu riêng; hãng chưa cấu hình và container không thuộc tàu được chọn giữ màu trung tính.")
  st.subheader("Thông tin kết nối")
  st.write("Supabase URL, key và bucket được đọc từ biến môi trường / secrets của máy chủ.")
  st.code("SUPABASE_URL\nSUPABASE_KEY\nSUPABASE_BUCKET")
