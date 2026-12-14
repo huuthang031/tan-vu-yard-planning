@@ -1,5 +1,5 @@
 """Giám sát bãi: sơ đồ toàn bãi, làm nổi bật tàu được chọn."""
-import re, html, hashlib, json
+import re, html, hashlib
 from pathlib import Path
 import pandas as pd
 import streamlit as st
@@ -50,37 +50,26 @@ def render(d):
     size_col="Kích cỡ"
     pod_col="Cảng Dỡ"
     weight_col="Trọng lượng"
-    carrier_col="Hãng"
-    for col in [vessel_col,size_col,pod_col,weight_col,carrier_col]:
+    for col in [vessel_col,size_col,pod_col,weight_col]:
         if col not in yard.columns: yard[col]=""
 
-    cfg_path=Path(__file__).resolve().parents[1]/"data"/"yard_config.json"
-    try: monitor_cfg=json.loads(cfg_path.read_text(encoding="utf-8"))
-    except Exception: monitor_cfg={}
-    def _norm_carrier(value):
-        return re.sub(r"\\s+"," ",str(value or "").strip()).upper()
-    carrier_colors={_norm_carrier(k):str(v).strip() for k,v in monitor_cfg.get("carrier_colors",{}).items() if str(v).strip()}
-    group=st.selectbox("Phân nhóm màu container tàu đã chọn",["Hãng","Kích cỡ","Cảng Dỡ","Trọng lượng"],index=0,key="monitor_color_group")
-    group_col={"Hãng":carrier_col,"Kích cỡ":size_col,"Cảng Dỡ":pod_col,"Trọng lượng":weight_col}[group]
-    if group=="Hãng":
-        selected=[]
-        selected_set=set()
-        yard["_selected"]=True
-    else:
-        dir_series=yard["_dir"].astype(str).str.strip().str.lower() if "_dir" in yard.columns else pd.Series("",index=yard.index)
-        export_mask=dir_series.eq("export")
-        vessel_source=yard.loc[export_mask] if only_export_blocks else yard
-        vessel_values=sorted({str(x).strip() for x in vessel_source[vessel_col].dropna() if str(x).strip() and str(x).strip().lower() not in {"nan","none"}})
-        if only_export_blocks and "monitor_vessels" in st.session_state:
-            st.session_state["monitor_vessels"]=[v for v in st.session_state["monitor_vessels"] if v in vessel_values]
-        selected=st.multiselect("Chọn tàu cần giám sát",vessel_values,key="monitor_vessels")
-        selected_set=set(selected)
-        yard["_selected"]=yard[vessel_col].astype(str).str.strip().isin(selected_set) if selected_set else False
-        if only_export_blocks:
-            yard["_selected"]=yard["_selected"] & export_mask.loc[yard.index]
+    dir_series=yard["_dir"].astype(str).str.strip().str.lower() if "_dir" in yard.columns else pd.Series("",index=yard.index)
+    export_mask=dir_series.eq("export")
+    # Khi bật chế độ hàng xuất, danh sách tàu chỉ lấy từ các container Export.
+    vessel_source=yard.loc[export_mask] if only_export_blocks else yard
+    vessel_values=sorted({str(x).strip() for x in vessel_source[vessel_col].dropna() if str(x).strip() and str(x).strip().lower() not in {"nan","none"}})
+    # Loại các lựa chọn cũ không còn hợp lệ sau khi chuyển chế độ.
+    if only_export_blocks and "monitor_vessels" in st.session_state:
+        st.session_state["monitor_vessels"]=[v for v in st.session_state["monitor_vessels"] if v in vessel_values]
+    selected=st.multiselect("Chọn tàu cần giám sát",vessel_values,key="monitor_vessels")
+    group=st.selectbox("Phân nhóm màu container tàu đã chọn",["Kích cỡ","Cảng Dỡ","Trọng lượng"],key="monitor_color_group")
+    group_col={"Kích cỡ":size_col,"Cảng Dỡ":pod_col,"Trọng lượng":weight_col}[group]
+    selected_set=set(selected)
+    yard["_selected"]=yard[vessel_col].astype(str).str.strip().isin(selected_set) if selected_set else False
+    # Khi lọc hàng xuất, tuyệt đối không tô màu container Import dù cùng tàu được chọn.
+    if only_export_blocks:
+        yard["_selected"]=yard["_selected"] & export_mask.loc[yard.index]
     yard["_group"]=yard[group_col].fillna("").astype(str).str.strip().replace("","Không rõ")
-    yard["_carrier_key"]=yard[carrier_col].fillna("").astype(str).map(_norm_carrier)
-    yard["_carrier_color"]=yard["_carrier_key"].map(carrier_colors)
     st.caption(f"{len(yard):,} container có vị trí · {yard['_block'].nunique():,} block · {len(selected):,} tàu đang chọn. Mặc định hiển thị toàn bộ sơ đồ bãi.")
 
     # Chuẩn hóa vị trí, lấy cấu hình tối đa từ dữ liệu tồn bãi của từng block.
@@ -114,13 +103,7 @@ def render(d):
                     rec=record_map.get((pair,row,tier))
                     if rec is None: rec=record_map.get((pair+1,row,tier))
                     selected_rec=bool(rec is not None and bool(rec["_selected"]))
-                    if rec is None:
-                        fill="#f8fafc"
-                    elif group=="Hãng":
-                        configured_color=rec.get("_carrier_color")
-                        fill=str(configured_color) if pd.notna(configured_color) and str(configured_color).strip() else "#b8bec6"
-                    else:
-                        fill=_color(rec["_group"]) if selected_rec else "#b8bec6"
+                    fill=_color(rec["_group"]) if selected_rec else "#b8bec6" if rec is not None else "#f8fafc"
                     pg.append(f'<rect x="{xx}" y="{yc}" width="{cell_w}" height="{cell_h}" fill="{fill}" stroke="#374151" stroke-width=".8"/>')
                     if (pair,row,tier) in footprint: pg.append(f'<path d="M{xx},{yc} l{cell_w},{cell_h} M{xx+cell_w},{yc} l-{cell_w},{cell_h}" stroke="#4b5563" stroke-width=".7"/>')
                     if rec is not None:
