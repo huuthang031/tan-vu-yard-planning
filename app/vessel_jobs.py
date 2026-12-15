@@ -149,7 +149,10 @@ def render():
     with st.form('vessel_jobs_filter_form'):
         c1,c2,c3,c4=st.columns(4)
         with c1: port=st.selectbox('Cảng dỡ',opts('transfer_port'))
-        with c2: cargo=st.selectbox('Loại hàng',opts('cargo_type'))
+        with c2:
+            cargo_options=opts('cargo_type')
+            cargo_default=next((i for i,x in enumerate(cargo_options) if str(x).strip().casefold()=='general'),0)
+            cargo=st.selectbox('Loại hàng',cargo_options,index=cargo_default)
         with c3:
             size_options=['Tất cả','20','40','45']
             size_options += sorted(x for x in df_vessel['size'].astype(str).str.strip().unique().tolist() if x and x not in size_options)
@@ -295,5 +298,36 @@ def render():
         if 'Đã vào cảng' in trang_thai:
             return ['background-color: #dceeff; color: #173b62']*len(row)
         return ['']*len(row)
-    bang_co_mau=view.style.apply(mau_dong,axis=1)
-    st.dataframe(bang_co_mau,use_container_width=True,hide_index=True)
+    # Dùng bảng HTML cuộn ngang trên mobile để không bị Streamlit cắt cột.
+    # Kích thước chữ và padding thu gọn; nội dung ô được giữ nguyên, không ellipsis.
+    import html
+    html_rows=[]
+    for _, row in view.iterrows():
+        status=str(row.get('Trạng thái',''))
+        if 'Đang trên xe' in status:
+            bg='#e2f4df'
+        elif 'Đã vào cảng' in status:
+            bg='#dceeff'
+        else:
+            bg='#ffffff'
+        cells=[]
+        for col in view.columns:
+            val='' if pd.isna(row[col]) else str(row[col])
+            cells.append(f'<td>{html.escape(val)}</td>')
+        html_rows.append(f'<tr style="background:{bg}">' + ''.join(cells) + '</tr>')
+    headers=''.join(f'<th>{html.escape(str(c))}</th>' for c in view.columns)
+    table_html=f'''
+    <div style="width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #888;border-radius:5px">
+      <table style="border-collapse:collapse;table-layout:auto;min-width:760px;width:max-content;font-size:11px;line-height:1.2;color:#222;background:#fff">
+        <thead><tr>{headers}</tr></thead>
+        <tbody>{''.join(html_rows)}</tbody>
+      </table>
+    </div>
+    <style>
+      div:has(> table) th, div:has(> table) td {{
+        border:1px solid #b8c0c8;padding:3px 5px;text-align:left;white-space:nowrap;
+      }}
+      div:has(> table) th {{background:#e8eef5;color:#17324d;font-weight:600}}
+      div:has(> table) td:first-child, div:has(> table) th:first-child {{width:22px;min-width:22px;max-width:22px;text-align:center}}
+    </style>'''
+    st.markdown(table_html,unsafe_allow_html=True)
