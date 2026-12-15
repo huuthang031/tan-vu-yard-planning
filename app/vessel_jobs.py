@@ -214,6 +214,11 @@ def render():
     if selected.get('low') is not None: f=f[f._weight_num>=selected['low']]
     if selected.get('high') is not None: f=f[f._weight_num<=selected['high']]
 
+    # Khi bật checkbox, ẩn các container có trạng thái Đang trên xe hoặc Đã vào cảng.
+    if st.session_state.get('vj_hide_outgoing',False):
+        status_norm=f['status'].astype(str).str.strip().str.casefold()
+        f=f[~status_norm.isin({'đang trên xe','đã vào cảng'})]
+
     # Chuẩn hóa Unicode để nhận diện trạng thái tiếng Việt có dấu chính xác.
     def sort_norm(value):
         txt=str(value if value is not None else '').strip().casefold().replace('đ','d')
@@ -302,8 +307,14 @@ def render():
             y+=row_h
         buf=io.BytesIO(); img.save(buf,format='PNG'); return buf.getvalue()
 
-    # Nút chụp đặt ngay trên bảng; ảnh được tạo từ chính dữ liệu đang lọc.
-    if st.button('📸 Chụp ảnh bảng',key='vessel_jobs_capture'):
+    # Checkbox đặt cạnh nút chụp; mặc định bỏ chọn, khi bật loại mọi job có status Outgoing.
+    c_capture,c_hide=st.columns([1,1.35],vertical_alignment='center')
+    with c_capture:
+        capture_clicked=st.button('📸 Chụp ảnh bảng',key='vessel_jobs_capture')
+    with c_hide:
+        st.checkbox('Ẩn cont Đang trên xe / Đã vào cảng',value=False,key='vj_hide_outgoing',
+                    help='Khi bật, loại các container có trạng thái Đang trên xe hoặc Đã vào cảng khỏi bảng và ảnh chụp.')
+    if capture_clicked:
         try:
             st.session_state['vessel_jobs_png']=tao_anh_bang(view,f'Lọc job tàu — {vessel}')
             st.session_state['vessel_jobs_png_name']=f'Loc_job_{vessel}.png'
