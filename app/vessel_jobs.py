@@ -138,15 +138,9 @@ def render():
         m=re.search(r'(?<!\d)(20|40|45)(?!\d)',str(value))
         return m.group(1) if m else ''
     df['size_filter']=df['size'].map(nhom_size)
-    # Chuẩn hóa tên tàu, loại bỏ giá trị rỗng/NaN giả và lọc không phụ thuộc khoảng trắng.
-    df['_vessel_norm']=df['vessel_name'].map(lambda x: str(x).strip() if pd.notna(x) else '')
-    df.loc[df['_vessel_norm'].str.casefold().isin({'','nan','none','null','—','-'}),'_vessel_norm']=''
-    vessels=sorted(df.loc[df['_vessel_norm']!='','_vessel_norm'].unique().tolist(), key=str.casefold)
-    if not vessels:
-        st.warning('Dữ liệu job không có tên tàu hợp lệ.')
-        return
+    vessels=sorted(df.vessel_name.astype(str).replace('',pd.NA).dropna().unique().tolist())
     vessel=st.selectbox('Tàu',vessels,key='vessel_jobs_vessel')
-    df_vessel=df[df['_vessel_norm']==vessel].copy()
+    df_vessel=df[df.vessel_name.astype(str)==vessel].copy()
 
     def opts(col):
         vals=df_vessel[col].astype(str).replace('',pd.NA).dropna().unique().tolist()
@@ -179,8 +173,10 @@ def render():
     f=df_vessel.copy()
     for col,key in [('transfer_port','port'),('cargo_type','cargo'),('cy','cy')]:
         val=selected.get(key,'Tất cả')
-        if val!='Tất cả': f=f[f[col].astype(str).str.strip()==str(val).strip()]
-    # Lựa chọn 20/40/45 là lọc theo nhóm; mã ISO (ví dụ 40DC) phải khớp chính xác.
+        if val!='Tất cả':
+            f=f[f[col].astype(str).str.strip()==str(val).strip()]
+
+    # Lọc nhóm 20/40/45 hoặc mã kích cỡ chính xác như 40HC, 40DC.
     size_value=str(selected.get('size','Tất cả')).strip().upper()
     if size_value!='Tất cả':
         if size_value in {'20','40','45'}:
