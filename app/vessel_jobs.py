@@ -146,22 +146,40 @@ def render():
         vals=df_vessel[col].astype(str).replace('',pd.NA).dropna().unique().tolist()
         return ['Tất cả']+sorted(vals)
     cy_vals=['Tất cả']+sorted(x for x in df_vessel['cy'].astype(str).unique() if x.strip())
+    if st.session_state.pop('vj_reset_pending',False):
+        st.session_state['vj_filter_port']='Tất cả'
+        st.session_state['vj_filter_cargo']='General' if 'General' in opts('cargo_type') else 'Tất cả'
+        st.session_state['vj_filter_size']='Tất cả'
+        st.session_state['vj_filter_cy']='Tất cả'
+        st.session_state['vj_filter_low']=None
+        st.session_state['vj_filter_high']=None
+
     with st.form('vessel_jobs_filter_form'):
         c1,c2,c3,c4=st.columns(4)
-        with c1: port=st.selectbox('Cảng dỡ',opts('transfer_port'))
+        with c1: port=st.selectbox('Cảng dỡ',opts('transfer_port'),key='vj_filter_port')
         with c2:
             cargo_options=opts('cargo_type')
             cargo_default=next((i for i,x in enumerate(cargo_options) if str(x).strip().casefold()=='general'),0)
-            cargo=st.selectbox('Loại hàng',cargo_options,index=cargo_default)
+            cargo=st.selectbox('Loại hàng',cargo_options,index=cargo_default,key='vj_filter_cargo')
         with c3:
             size_options=['Tất cả','20','40','45']
             size_options += sorted(x for x in df_vessel['size'].astype(str).str.strip().unique().tolist() if x and x not in size_options)
-            size=st.selectbox('Kích cỡ', size_options)
-        with c4: cy=st.selectbox('CY',cy_vals)
+            size=st.selectbox('Kích cỡ', size_options,key='vj_filter_size')
+        with c4: cy=st.selectbox('CY',cy_vals,key='vj_filter_cy')
         w1,w2=st.columns(2)
-        with w1: low=st.number_input('Dải tấn – Từ',min_value=0.0,value=None,placeholder='Không giới hạn',step=0.1)
-        with w2: high=st.number_input('Dải tấn – Đến',min_value=0.0,value=None,placeholder='Không giới hạn',step=0.1)
-        clicked=st.form_submit_button('Áp dụng bộ lọc',type='primary',use_container_width=True)
+        with w1: low=st.number_input('Dải tấn – Từ',min_value=0.0,value=None,placeholder='Không giới hạn',step=0.1,key='vj_filter_low')
+        with w2: high=st.number_input('Dải tấn – Đến',min_value=0.0,value=None,placeholder='Không giới hạn',step=0.1,key='vj_filter_high')
+        b_apply,b_clear=st.columns(2)
+        with b_apply: clicked=st.form_submit_button('Áp dụng bộ lọc',type='primary',use_container_width=True)
+        with b_clear: clear_clicked=st.form_submit_button('🧹 Xóa bộ lọc',use_container_width=True)
+
+    if clear_clicked:
+        st.session_state['vj_reset_pending']=True
+        cargo_reset='General' if 'General' in cargo_options else 'Tất cả'
+        st.session_state['vessel_jobs_loaded_result']={'vessel':vessel,'port':'Tất cả','cargo':cargo_reset,'size':'Tất cả','cy':'Tất cả','low':None,'high':None}
+        st.session_state.pop('vessel_jobs_png',None)
+        st.session_state.pop('vessel_jobs_png_name',None)
+        st.rerun()
 
     if clicked:
         st.session_state.pop('vessel_jobs_png', None)
@@ -174,21 +192,27 @@ def render():
         st.session_state['vessel_jobs_loaded_result']=selected
 
     f=df_vessel.copy()
-    for col,key in [('transfer_port','port'),('cargo_type','cargo'),('cy','cy')]:
-        val=selected.get(key,'Tất cả')
-        if val!='Tất cả':
-            f=f[f[col].astype(str).str.strip()==str(val).strip()]
 
-    # Lọc nhóm 20/40/45 hoặc mã kích cỡ chính xác như 40HC, 40DC.
-    size_value=str(selected.get('size','Tất cả')).strip().upper()
-    if size_value!='Tất cả':
+    # Chuẩn hóa giá trị lọc để tránh lệch do khoảng trắng, chữ hoa/thường hoặc ô rỗng.
+    def gia_tri_loc(value):
+        value=str(value if value is not None else '').strip()
+        return value.casefold()
+
+    for col,key in [('transfer_port','port'),('cargo_type','cargo'),('cy','cy')]:
+        val=str(selected.get(key,'Tất cả') or 'Tất cả').strip()
+        if val.casefold()!='tất cả':
+            f=f[f[col].map(gia_tri_loc)==gia_tri_loc(val)]
+
+    # Lọc theo nhóm 20/40/45 hoặc khớp chính xác mã size như 40HC, 40DC.
+    size_value=str(selected.get('size','Tất cả') or 'Tất cả').strip().upper()
+    if size_value.casefold()!='tất cả':
         if size_value in {'20','40','45'}:
-            f=f[f['size_filter'].astype(str)==size_value]
+            f=f[f['size_filter'].astype(str).str.strip()==size_value]
         else:
             f=f[f['size'].astype(str).str.strip().str.upper()==size_value]
     f['_weight_num']=pd.to_numeric(f.weight.astype(str).str.replace(',','.',regex=False).str.extract(r'(-?\d+(?:\.\d+)?)')[0],errors='coerce')
-    if selected['low'] is not None: f=f[f._weight_num>=selected['low']]
-    if selected['high'] is not None: f=f[f._weight_num<=selected['high']]
+    if selected.get('low') is not None: f=f[f._weight_num>=selected['low']]
+    if selected.get('high') is not None: f=f[f._weight_num<=selected['high']]
 
     # Chuẩn hóa Unicode để nhận diện trạng thái tiếng Việt có dấu chính xác.
     def sort_norm(value):
@@ -317,17 +341,23 @@ def render():
         html_rows.append(f'<tr style="background:{bg}">' + ''.join(cells) + '</tr>')
     headers=''.join(f'<th>{html.escape(str(c))}</th>' for c in view.columns)
     table_html=f'''
-    <div style="width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #888;border-radius:5px">
-      <table style="border-collapse:collapse;table-layout:auto;min-width:760px;width:max-content;font-size:11px;line-height:1.2;color:#222;background:#fff">
+    <div style="width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #888;border-radius:5px">
+      <table style="border-collapse:collapse;table-layout:auto;width:max-content;min-width:100%;font-size:10px;line-height:1.15;color:#222;background:#fff">
         <thead><tr>{headers}</tr></thead>
         <tbody>{''.join(html_rows)}</tbody>
       </table>
     </div>
     <style>
-      div:has(> table) th, div:has(> table) td {{
-        border:1px solid #b8c0c8;padding:3px 5px;text-align:left;white-space:nowrap;
-      }}
-      div:has(> table) th {{background:#e8eef5;color:#17324d;font-weight:600}}
-      div:has(> table) td:first-child, div:has(> table) th:first-child {{width:22px;min-width:22px;max-width:22px;text-align:center}}
+      div:has(> table) th, div:has(> table) td {{border:1px solid #b8c0c8;padding:2px 4px;text-align:left;white-space:nowrap;}}
+      div:has(> table) th {{background:#e8eef5;color:#17324d;font-weight:600;white-space:normal;overflow-wrap:anywhere;}}
+      div:has(> table) td:nth-child(1), div:has(> table) th:nth-child(1) {{text-align:center;padding-left:2px;padding-right:2px}}
+      div:has(> table) td:nth-child(2), div:has(> table) th:nth-child(2) {{min-width:94px}}
+      div:has(> table) td:nth-child(3), div:has(> table) th:nth-child(3) {{min-width:42px}}
+      div:has(> table) td:nth-child(4), div:has(> table) th:nth-child(4) {{min-width:78px}}
+      div:has(> table) td:nth-child(5), div:has(> table) th:nth-child(5) {{min-width:28px}}
+      div:has(> table) td:nth-child(6), div:has(> table) th:nth-child(6) {{min-width:45px}}
+      div:has(> table) td:nth-child(7), div:has(> table) th:nth-child(7) {{min-width:34px}}
+      div:has(> table) td:nth-child(8), div:has(> table) th:nth-child(8) {{min-width:48px}}
+      div:has(> table) td:nth-child(9), div:has(> table) th:nth-child(9) {{min-width:58px}}
     </style>'''
     st.markdown(table_html,unsafe_allow_html=True)
