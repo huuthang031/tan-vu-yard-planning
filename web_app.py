@@ -172,7 +172,7 @@ snap=st.session_state.get("snapshot",{})
 stamp=next((snap.get(k) for k in ("created_at","timestamp","generated_at","updated_at","captured_at","snapshot_at") if isinstance(snap,dict) and snap.get(k)),"") if isinstance(snap,dict) else ""
 with st.sidebar:
  st.markdown("## ⚓ TAN VU YARD")
- page=st.radio("Điều hướng",["Tổng quan","Thống kê tồn bãi","Kiểm tra hàng xuất","Giám sát bãi","Dữ liệu tồn bãi","Cấu hình"],label_visibility="visible")
+ page=st.radio("Điều hướng",["Tổng quan","Thống kê tồn bãi","Kiểm tra hàng xuất","Giám sát bãi","Lọc job tàu","Dữ liệu tồn bãi","Cấu hình"],label_visibility="visible")
  st.divider()
  if st.button("⟳ Cập nhật tồn bãi",use_container_width=True,type="primary"):refresh();st.rerun()
  st.caption("Cập nhật dữ liệu lúc: "+(st.session_state.get("last_update_time") or "Chưa ghi nhận"))
@@ -660,6 +660,9 @@ elif page=="Kiểm tra hàng xuất":
 elif page=="Giám sát bãi":
  from app.yard_monitor import render as render_yard_monitor
  render_yard_monitor(d)
+elif page=="Lọc job tàu":
+ from app.vessel_jobs import render as render_vessel_jobs
+ render_vessel_jobs()
 elif page=="Cấu hình":
  st.subheader("Cấu hình thống kê")
  with st.form("cfg"):

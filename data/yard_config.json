@@ -12,10 +12,5 @@
   "source_file": "\\\\172.16.11.72\\maychu\\tonbai.xlsx",
   "supabase_url": "https://yahjghnicwomhezbqotv.supabase.co",
   "supabase_bucket": "tos-snapshots",
-  "carrier_colors": {
-    "CMA": "#3478C5",
-    "MSK": "#45ff01",
-    "ONE": "#ff01fd",
-    "COS": "#ff7101"
-  }
+  "carrier_colors": {}
 }

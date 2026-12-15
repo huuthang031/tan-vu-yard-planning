@@ -8,6 +8,7 @@ Bản Web nâng cấp từ Desktop 54: giao diện Streamlit, nguồn snapshot S
   `SUPABASE_URL=https://...`
   `SUPABASE_KEY=...`
   `SUPABASE_BUCKET=tos-snapshots`
+  `SUPABASE_VESSEL_PLANS_URL`, `SUPABASE_VESSEL_PLANS_KEY` và `SUPABASE_VESSEL_PLANS_BUCKET=tos-vessel-plans` (project/URL, key và bucket riêng cho module Lọc job tàu; không dùng chung URL/KEY/bucket tồn bãi)
 - Mở `CHAY_WEB.bat` hoặc CMD:
   `python -m pip install -r requirements.txt`
   `python -m streamlit run web_app.py --server.port 8501`
@@ -16,7 +17,7 @@ Không đóng cửa sổ CMD đang chạy server. Mở http://localhost:8501
 
 ## Deploy Internet
 Deploy repository lên dịch vụ hỗ trợ Python/Streamlit (Render/Railway/Streamlit Community Cloud). Build/install: `pip install -r requirements.txt`; start: `streamlit run web_app.py --server.address 0.0.0.0 --server.port $PORT` (dịch vụ cần cung cấp PORT).
-Khai báo SUPABASE_URL, SUPABASE_KEY, SUPABASE_BUCKET trong Secrets/Environment của hosting. Không commit key vào Git.
+Khai báo SUPABASE_URL, SUPABASE_KEY, SUPABASE_BUCKET cho nguồn tồn bãi. Khai báo riêng SUPABASE_VESSEL_PLANS_URL, SUPABASE_VESSEL_PLANS_KEY và SUPABASE_VESSEL_PLANS_BUCKET cho module Lọc job tàu. Hai nguồn dùng project URL, key và bucket độc lập. Bucket job tàu mặc định tos-vessel-plans. Không commit key vào Git.
 
 ## Đã port trong bản v2
 - Tổng quan KPI và phân tích theo vùng/hướng/kích cỡ.
